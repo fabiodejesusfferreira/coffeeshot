@@ -3,9 +3,40 @@
   <head>
     <meta charset="UTF-8" />
     <title>CoffeeShot</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        width: 220px;
+        margin: 0;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 8px;
+      }
+      button {
+        display: block;
+        width: 100%;
+        margin-bottom: 6px;
+        padding: 8px;
+        cursor: pointer;
+      }
+      #shortcut-link {
+        display: block;
+        margin-top: 10px;
+        font-size: 12px;
+      }
+    </style>
   </head>
   <body>
-    <div id="app">CoffeeShot — placeholder do mode-picker (checkpoint 3)</div>
+    <h1>CoffeeShot</h1>
+    <div id="app">
+      <button type="button" data-mode="element">Capturar elemento</button>
+      <button type="button" data-mode="viewport">Capturar área visível</button>
+      <button type="button" data-mode="fullpage">Capturar página inteira</button>
+      <a href="#" id="shortcut-link">Alterar atalho de teclado</a>
+      <small id="shortcut-hint" hidden></small>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -1,9 +1,19 @@
-import { onMessage } from '@/messaging/bus';
+import { onMessage, send } from '@/messaging/bus';
+import { serializeViewport } from '@/lib/dom-utils';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
   main() {
     let markedElement: Element | null = null;
+
+    // Checkpoint 5: além da metadata (usada pelo bitmap bruto do checkpoint 4),
+    // manda pro background a estrutura intermediária (texto/raster/forma +
+    // fontes candidatas) que o export-pipeline usa para montar o SVG mestre.
+    // A busca dos bytes de fonte (fetch) acontece no background, não aqui.
+    function runExportPipelinePreview(): void {
+      const payload = serializeViewport();
+      void send({ v: 1, type: 'capture-result', payload });
+    }
 
     // Guarda o elemento sob o cursor *antes* do navegador abrir o menu nativo,
     // para o "Capturar este elemento" do menu de contexto saber o que capturar.
@@ -28,15 +38,18 @@ export default defineContentScript({
             markedElement,
           );
           return undefined;
-        case 'capture-viewport':
+        case 'capture-viewport': {
           // devolve a metadata que o background precisa p/ tabs.captureVisibleTab
           // (a captura do bitmap em si só é possível no background).
           console.log('[CoffeeShot] capturar área visível');
-          return Promise.resolve({
+          const metadata = {
             width: window.innerWidth,
             height: window.innerHeight,
             devicePixelRatio: window.devicePixelRatio,
-          });
+          };
+          runExportPipelinePreview();
+          return Promise.resolve(metadata);
+        }
         case 'capture-fullpage':
           console.log('[CoffeeShot] capturar página inteira');
           return undefined;

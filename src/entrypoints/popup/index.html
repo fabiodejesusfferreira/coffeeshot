@@ -30,13 +30,14 @@
   </head>
   <body>
     <h1>CoffeeShot</h1>
-    <div id="app">
+    <div id="mode-picker">
       <button type="button" data-mode="element">Capturar elemento</button>
       <button type="button" data-mode="viewport">Capturar área visível</button>
       <button type="button" data-mode="fullpage">Capturar página inteira</button>
       <a href="#" id="shortcut-link">Alterar atalho de teclado</a>
       <small id="shortcut-hint" hidden></small>
     </div>
+    <div id="result-panel" hidden></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

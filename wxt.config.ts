@@ -14,7 +14,7 @@ export default defineConfig({
       48: 'icons/icon-48.png',
       128: 'icons/icon-128.png',
     },
-    permissions: ['activeTab', 'contextMenus'],
+    permissions: ['activeTab', 'contextMenus', 'storage', 'downloads'],
     commands: {
       _execute_action: {
         suggested_key: {

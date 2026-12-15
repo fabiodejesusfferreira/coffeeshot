@@ -1,8 +1,38 @@
 import { browser } from 'wxt/browser';
-import { send } from '@/messaging/bus';
-import type { CaptureMode, StartCaptureMessage } from '@/messaging/types';
+import { onMessage, send } from '@/messaging/bus';
+import { renderResultPanel } from '@/ui/result-panel';
+import type { CaptureMode, MasterSvgReadyMessage, StartCaptureMessage } from '@/messaging/types';
 
 console.log('[CoffeeShot] popup carregado');
+
+const RESULT_STORAGE_KEY = 'coffeeshotResult';
+
+const modePicker = document.getElementById('mode-picker');
+const resultPanel = document.getElementById('result-panel');
+
+function showResult(result: { svg: string; width: number; height: number }): void {
+  if (!modePicker || !resultPanel) return;
+  modePicker.hidden = true;
+  resultPanel.hidden = false;
+  renderResultPanel(resultPanel, result);
+}
+
+// Se já existe um SVG mestre pronto de uma captura anterior (ex.: popup
+// fechou durante a seleção de elemento e foi reaberto depois), mostra o
+// result-panel direto em vez do mode-picker.
+void browser.storage.session.get(RESULT_STORAGE_KEY).then((stored) => {
+  const result = stored[RESULT_STORAGE_KEY] as { svg: string; width: number; height: number } | undefined;
+  if (result) showResult(result);
+});
+
+// Cobre o caso em que o popup fica aberto durante toda a captura (ex.: área
+// visível): o background empurra o resultado assim que fica pronto.
+onMessage((message) => {
+  if (message.type !== 'master-svg-ready') return undefined;
+  const ready = message as MasterSvgReadyMessage;
+  showResult({ svg: ready.svg, width: ready.width, height: ready.height });
+  return undefined;
+});
 
 document.querySelectorAll<HTMLButtonElement>('button[data-mode]').forEach((button) => {
   button.addEventListener('click', () => {

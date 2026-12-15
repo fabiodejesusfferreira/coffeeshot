@@ -42,6 +42,8 @@ export interface CaptureResultMessage extends BaseMessage {
 export interface MasterSvgReadyMessage extends BaseMessage {
   type: 'master-svg-ready';
   svg: string;
+  width: number;
+  height: number;
 }
 
 /** popup (result-panel) -> background: comando de formato x ação (4 combinações). */
@@ -49,6 +51,19 @@ export interface ExportRequestMessage extends BaseMessage {
   type: 'export-request';
   format: ExportFormat;
   action: ExportAction;
+}
+
+/**
+ * background -> popup (result-panel): dados finais prontos para a ação "copiar".
+ * O service worker não tem Clipboard API (exige documento focado), então o
+ * background resolve o formato (SVG direto / PNG via png-rasterizer) e manda
+ * o conteúdo pronto para o result-panel efetivar a cópia.
+ */
+export interface ExportCopyReadyMessage extends BaseMessage {
+  type: 'export-copy-ready';
+  format: ExportFormat;
+  /** Texto do SVG mestre (format 'svg') ou PNG em base64 sem prefixo data URL (format 'png'). */
+  data: string;
 }
 
 export type CoffeeShotMessage =
@@ -59,4 +74,5 @@ export type CoffeeShotMessage =
   | CaptureFullpageMessage
   | CaptureResultMessage
   | MasterSvgReadyMessage
-  | ExportRequestMessage;
+  | ExportRequestMessage
+  | ExportCopyReadyMessage;

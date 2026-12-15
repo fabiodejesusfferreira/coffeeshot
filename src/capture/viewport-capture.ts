@@ -1,4 +1,4 @@
-import { browser } from 'wxt/browser';
+import { captureVisibleTab } from '@/messaging/bus';
 
 export interface ViewportMetadata {
   width: number;
@@ -20,6 +20,6 @@ export async function captureViewport(
   windowId: number,
   metadata: ViewportMetadata,
 ): Promise<ViewportCaptureResult> {
-  const dataUrl = await browser.tabs.captureVisibleTab(windowId, { format: 'png' });
+  const dataUrl = await captureVisibleTab(windowId);
   return { ...metadata, dataUrl };
 }

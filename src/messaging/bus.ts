@@ -22,6 +22,14 @@ export function onMessage(handler: MessageHandler): void {
   });
 }
 
+/**
+ * Único lugar que chama `tabs.captureVisibleTab` (API que só existe no
+ * background) — `capture/*` nunca chama `browser.*`/`chrome.*` direto.
+ */
+export async function captureVisibleTab(windowId: number): Promise<string> {
+  return browser.tabs.captureVisibleTab(windowId, { format: 'png' });
+}
+
 function isCoffeeShotMessage(message: unknown): message is CoffeeShotMessage {
   return (
     typeof message === 'object' &&

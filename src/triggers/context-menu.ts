@@ -1,7 +1,8 @@
 import { browser } from 'wxt/browser';
 import { runCapture } from '@/capture/capture-controller';
+import { captureMarkedElement } from '@/capture/element-capture';
 import { send } from '@/messaging/bus';
-import type { CaptureFullpageMessage, CaptureMarkedElementMessage } from '@/messaging/types';
+import type { CaptureFullpageMessage } from '@/messaging/types';
 
 const MENU_ELEMENT_ID = 'coffeeshot-capture-element';
 const MENU_VIEWPORT_ID = 'coffeeshot-capture-viewport';
@@ -32,8 +33,7 @@ export function registerContextMenus(): void {
 
     switch (info.menuItemId) {
       case MENU_ELEMENT_ID: {
-        const message: CaptureMarkedElementMessage = { v: 1, type: 'capture-marked-element' };
-        void send(message, tabId);
+        void captureMarkedElement(tabId);
         break;
       }
       case MENU_VIEWPORT_ID: {

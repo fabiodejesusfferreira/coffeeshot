@@ -1,5 +1,5 @@
 import { onMessage, send } from '@/messaging/bus';
-import { serializeViewport } from '@/lib/dom-utils';
+import { serializeElement, serializeViewport } from '@/lib/dom-utils';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -12,6 +12,15 @@ export default defineContentScript({
     // A busca dos bytes de fonte (fetch) acontece no background, não aqui.
     function runExportPipelinePreview(): void {
       const payload = serializeViewport();
+      void send({ v: 1, type: 'capture-result', payload });
+    }
+
+    // Checkpoint 7: mesma mensagem/pipeline do viewport, só muda a origem do
+    // nó raiz (serializeElement em vez de serializeViewport) — nenhuma lógica
+    // de exportação duplicada aqui, o export-pipeline é o mesmo dos dois modos.
+    function runElementExportPipeline(root: Element): void {
+      if (!(root instanceof HTMLElement)) return;
+      const payload = serializeElement(root);
       void send({ v: 1, type: 'capture-result', payload });
     }
 
@@ -33,10 +42,8 @@ export default defineContentScript({
           console.log('[CoffeeShot] entrar em modo de seleção (mode-picker: elemento)');
           return undefined;
         case 'capture-marked-element':
-          console.log(
-            '[CoffeeShot] capturar elemento marcado (menu de contexto):',
-            markedElement,
-          );
+          console.log('[CoffeeShot] capturar elemento marcado (menu de contexto):', markedElement);
+          if (markedElement) runElementExportPipeline(markedElement);
           return undefined;
         case 'capture-viewport': {
           // devolve a metadata que o background precisa p/ tabs.captureVisibleTab

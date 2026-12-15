@@ -129,87 +129,128 @@ function isVisible(style: CSSStyleDeclaration): boolean {
   return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0;
 }
 
-function intersectsViewport(rect: DOMRect, width: number, height: number): boolean {
-  return rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < width && rect.top < height;
+/** `rect` em coordenadas de viewport; a região é relativa a `(regionLeft, regionTop)`. */
+function intersectsRegion(
+  rect: DOMRect,
+  regionLeft: number,
+  regionTop: number,
+  regionWidth: number,
+  regionHeight: number,
+): boolean {
+  return (
+    rect.width > 0 &&
+    rect.height > 0 &&
+    rect.right > regionLeft &&
+    rect.bottom > regionTop &&
+    rect.left < regionLeft + regionWidth &&
+    rect.top < regionTop + regionHeight
+  );
 }
 
 /**
- * Percorre o DOM da área visível e devolve a estrutura intermediária que o
- * export-pipeline (no background) transforma no SVG mestre. Classifica cada
- * nó em texto/raster/forma (seção 4) e já rasteriza imagens/canvas/vídeo a 3x
- * aqui, porque só o content script tem acesso ao canvas/DOM da página.
+ * Classifica um elemento em texto/raster/forma (seção 4) e já rasteriza
+ * imagens/canvas/vídeo a 3x aqui, porque só o content script tem acesso ao
+ * canvas/DOM da página. `originX`/`originY` (coordenadas de viewport) são
+ * subtraídos para que os nós saiam relativos à origem da captura (0,0 para
+ * viewport, o canto do elemento para captura de elemento).
  */
-export function serializeViewport(rasterScale = 3): SerializedViewport {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+function classifyElement(
+  el: HTMLElement,
+  originX: number,
+  originY: number,
+  rasterScale: number,
+  fontUsage: Map<string, FontCandidate>,
+): SerializedNode | null {
+  const rect = el.getBoundingClientRect();
+  const x = rect.left - originX;
+  const y = rect.top - originY;
+
+  if (el instanceof HTMLImageElement || el instanceof HTMLCanvasElement || el instanceof HTMLVideoElement) {
+    const dataUrl = rasterizeElement(el, rect, rasterScale);
+    if (!dataUrl) return null;
+    return { kind: 'raster', dataUrl, x, y, width: rect.width, height: rect.height };
+  }
+
+  const style = getComputedStyle(el);
+
+  const directText = Array.from(el.childNodes)
+    .filter((node) => node.nodeType === Node.TEXT_NODE)
+    .map((node) => node.textContent ?? '')
+    .join('')
+    .trim();
+
+  if (directText) {
+    const fontFamilyStack = style.fontFamily;
+    const family = primaryFamilyName(fontFamilyStack);
+    const existing = fontUsage.get(family);
+    if (existing) {
+      existing.charCount += directText.length;
+    } else {
+      fontUsage.set(family, {
+        family,
+        url: findFontFaceUrl(family),
+        category: detectGenericCategory(fontFamilyStack),
+        charCount: directText.length,
+      });
+    }
+
+    return {
+      kind: 'text',
+      content: directText,
+      x,
+      y,
+      width: rect.width,
+      height: rect.height,
+      fontFamily: family,
+      fontSize: Number.parseFloat(style.fontSize) || 16,
+      fontWeight: style.fontWeight,
+      fontStyle: style.fontStyle,
+      color: style.color,
+    };
+  }
+
+  const backgroundColor = style.backgroundColor;
+  const hasBackground = backgroundColor && backgroundColor !== 'rgba(0, 0, 0, 0)' && backgroundColor !== 'transparent';
+  if (hasBackground) {
+    return {
+      kind: 'shape',
+      x,
+      y,
+      width: rect.width,
+      height: rect.height,
+      fill: backgroundColor,
+      borderRadius: Number.parseFloat(style.borderRadius) || 0,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Percorre `elements` (em coordenadas de viewport) e devolve a estrutura
+ * intermediária que o export-pipeline (no background) transforma no SVG
+ * mestre, recortada para a região `[originX, originY, width, height]`.
+ */
+function serializeRegion(
+  elements: Iterable<HTMLElement>,
+  originX: number,
+  originY: number,
+  width: number,
+  height: number,
+  rasterScale: number,
+): SerializedViewport {
   const nodes: SerializedNode[] = [];
   const fontUsage = new Map<string, FontCandidate>();
 
-  for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
+  for (const el of elements) {
     const rect = el.getBoundingClientRect();
-    if (!intersectsViewport(rect, width, height)) continue;
+    if (!intersectsRegion(rect, originX, originY, width, height)) continue;
 
     const style = getComputedStyle(el);
     if (!isVisible(style)) continue;
 
-    if (el instanceof HTMLImageElement || el instanceof HTMLCanvasElement || el instanceof HTMLVideoElement) {
-      const dataUrl = rasterizeElement(el, rect, rasterScale);
-      if (dataUrl) {
-        nodes.push({ kind: 'raster', dataUrl, x: rect.left, y: rect.top, width: rect.width, height: rect.height });
-      }
-      continue;
-    }
-
-    const directText = Array.from(el.childNodes)
-      .filter((node) => node.nodeType === Node.TEXT_NODE)
-      .map((node) => node.textContent ?? '')
-      .join('')
-      .trim();
-
-    if (directText) {
-      const fontFamilyStack = style.fontFamily;
-      const family = primaryFamilyName(fontFamilyStack);
-      const existing = fontUsage.get(family);
-      if (existing) {
-        existing.charCount += directText.length;
-      } else {
-        fontUsage.set(family, {
-          family,
-          url: findFontFaceUrl(family),
-          category: detectGenericCategory(fontFamilyStack),
-          charCount: directText.length,
-        });
-      }
-
-      nodes.push({
-        kind: 'text',
-        content: directText,
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
-        fontFamily: family,
-        fontSize: Number.parseFloat(style.fontSize) || 16,
-        fontWeight: style.fontWeight,
-        fontStyle: style.fontStyle,
-        color: style.color,
-      });
-      continue;
-    }
-
-    const backgroundColor = style.backgroundColor;
-    const hasBackground = backgroundColor && backgroundColor !== 'rgba(0, 0, 0, 0)' && backgroundColor !== 'transparent';
-    if (hasBackground) {
-      nodes.push({
-        kind: 'shape',
-        x: rect.left,
-        y: rect.top,
-        width: rect.width,
-        height: rect.height,
-        fill: backgroundColor,
-        borderRadius: Number.parseFloat(style.borderRadius) || 0,
-      });
-    }
+    const node = classifyElement(el, originX, originY, rasterScale, fontUsage);
+    if (node) nodes.push(node);
   }
 
   return {
@@ -219,4 +260,23 @@ export function serializeViewport(rasterScale = 3): SerializedViewport {
     nodes,
     fonts: Array.from(fontUsage.values()),
   };
+}
+
+/** Modo 2 (área visível): percorre todo o `document.body` recortado pelo viewport. */
+export function serializeViewport(rasterScale = 3): SerializedViewport {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  return serializeRegion(document.body.querySelectorAll<HTMLElement>('*'), 0, 0, width, height, rasterScale);
+}
+
+/**
+ * Modo 1 (elemento selecionado): reusa a mesma classificação/pipeline do
+ * viewport (seção 7 do ARCHITECTURE.md, checkpoint 7) — só muda a origem do
+ * nó raiz: a região passa a ser o próprio elemento, e as coordenadas saem
+ * relativas ao seu canto superior esquerdo em vez do viewport inteiro.
+ */
+export function serializeElement(root: HTMLElement, rasterScale = 3): SerializedViewport {
+  const rect = root.getBoundingClientRect();
+  const elements = [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))];
+  return serializeRegion(elements, rect.left, rect.top, rect.width, rect.height, rasterScale);
 }

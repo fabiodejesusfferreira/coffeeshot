@@ -1,0 +1,25 @@
+{
+  "name": "coffeeshot",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CoffeeShot \u2014 captura prints limitados \u00e0 p\u00e1gina com exporta\u00e7\u00e3o SVG/PNG 3x",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "compile": "tsc --noEmit",
+    "postinstall": "wxt prepare",
+    "build:chrome": "wxt build -b chrome",
+    "zip:chrome": "wxt zip -b chrome"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.1.5",
+    "web-ext": "^10.5.0",
+    "wxt": "^0.21.3"
+  }
+}

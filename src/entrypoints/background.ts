@@ -1,11 +1,8 @@
+import { runCapture } from '@/capture/capture-controller';
 import { onMessage, send } from '@/messaging/bus';
 import { registerContextMenus } from '@/triggers/context-menu';
 import { browser } from 'wxt/browser';
-import type {
-  CaptureFullpageMessage,
-  CaptureViewportMessage,
-  EnterSelectionModeMessage,
-} from '@/messaging/types';
+import type { CaptureFullpageMessage, EnterSelectionModeMessage } from '@/messaging/types';
 
 export default defineBackground(() => {
   registerContextMenus();
@@ -17,7 +14,8 @@ export default defineBackground(() => {
 
     const [activeTab] = await browser.tabs.query({ active: true, currentWindow: true });
     const tabId = activeTab?.id;
-    if (tabId === undefined) return;
+    const windowId = activeTab?.windowId;
+    if (tabId === undefined || windowId === undefined) return;
 
     switch (message.mode) {
       case 'element': {
@@ -25,11 +23,9 @@ export default defineBackground(() => {
         await send(toSend, tabId);
         break;
       }
-      case 'viewport': {
-        const toSend: CaptureViewportMessage = { v: 1, type: 'capture-viewport' };
-        await send(toSend, tabId);
+      case 'viewport':
+        await runCapture('viewport', tabId, windowId);
         break;
-      }
       case 'fullpage': {
         const toSend: CaptureFullpageMessage = { v: 1, type: 'capture-fullpage' };
         await send(toSend, tabId);

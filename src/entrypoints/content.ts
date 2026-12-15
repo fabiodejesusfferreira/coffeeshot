@@ -21,19 +21,25 @@ export default defineContentScript({
           // export-pipeline ainda não existe (checkpoint 3): só provar que o
           // gatilho certo chegou ao content script.
           console.log('[CoffeeShot] entrar em modo de seleção (mode-picker: elemento)');
-          break;
+          return undefined;
         case 'capture-marked-element':
           console.log(
             '[CoffeeShot] capturar elemento marcado (menu de contexto):',
             markedElement,
           );
-          break;
+          return undefined;
         case 'capture-viewport':
+          // devolve a metadata que o background precisa p/ tabs.captureVisibleTab
+          // (a captura do bitmap em si só é possível no background).
           console.log('[CoffeeShot] capturar área visível');
-          break;
+          return Promise.resolve({
+            width: window.innerWidth,
+            height: window.innerHeight,
+            devicePixelRatio: window.devicePixelRatio,
+          });
         case 'capture-fullpage':
           console.log('[CoffeeShot] capturar página inteira');
-          break;
+          return undefined;
       }
     });
 

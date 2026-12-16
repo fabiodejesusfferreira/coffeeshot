@@ -27,8 +27,8 @@ describe('fluxo completo: captura de viewport -> result-panel -> baixar/copiar',
     vi.spyOn(fakeBrowser.contextMenus, 'create').mockReturnValue('menu-id');
     vi.spyOn(fakeBrowser.contextMenus.onClicked, 'addListener').mockReturnValue(undefined);
 
-    const backgroundModule = await import('./background');
-    const contentModule = await import('./content');
+    const backgroundModule = await import('../entrypoints/background');
+    const contentModule = await import('../entrypoints/content');
 
     backgroundModule.default.main?.();
     contentModule.default.main(undefined as never);
@@ -62,8 +62,8 @@ describe('fluxo completo: captura de viewport -> result-panel -> baixar/copiar',
     vi.spyOn(fakeBrowser.contextMenus, 'create').mockReturnValue('menu-id');
     vi.spyOn(fakeBrowser.contextMenus.onClicked, 'addListener').mockReturnValue(undefined);
 
-    const backgroundModule = await import('./background');
-    const contentModule = await import('./content');
+    const backgroundModule = await import('../entrypoints/background');
+    const contentModule = await import('../entrypoints/content');
 
     backgroundModule.default.main?.();
     contentModule.default.main(undefined as never);

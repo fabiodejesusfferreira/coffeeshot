@@ -4,6 +4,28 @@ import type { FontCandidate } from '@/lib/dom-utils';
 /** Teto configurável de fontes embutidas (seção 4.1, item 4). */
 const MAX_EMBEDDED_BYTES = 2 * 1024 * 1024;
 
+/**
+ * Buscar cada fonte sequencialmente somava a latência de todas (perceptível
+ * como lentidão entre clicar e a captura aparecer, em páginas com várias
+ * fontes); o teto evita que uma fonte lenta/inacessível segure a captura
+ * inteira — nesse caso ela só perde a vaga de embed e cai no fallback.
+ */
+const FONT_FETCH_TIMEOUT_MS = 3000;
+
+async function fetchFontBuffer(url: string): Promise<ArrayBuffer | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FONT_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) return null;
+    return await response.arrayBuffer();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export interface ResolvedFonts {
   /** Bloco <defs><style> com os @font-face embutidos (vazio se nenhuma fonte coube). */
   styleBlock: string;
@@ -36,32 +58,32 @@ export async function resolveFonts(candidates: FontCandidate[]): Promise<Resolve
   let totalBytes = 0;
 
   const byUsage = [...candidates].sort((a, b) => b.charCount - a.charCount);
-
   for (const candidate of byUsage) {
     fallbackNameFor.set(candidate.family, `"${candidate.family}", ${candidate.category}`);
-    if (!candidate.url) continue;
-
-    try {
-      const response = await fetch(candidate.url);
-      if (!response.ok) continue;
-
-      const buffer = await response.arrayBuffer();
-      if (totalBytes + buffer.byteLength > MAX_EMBEDDED_BYTES) continue;
-      totalBytes += buffer.byteLength;
-
-      const base64 = arrayBufferToBase64(buffer);
-      const embeddedName = sanitizeFontName(candidate.family);
-      styles.push(
-        `@font-face { font-family: "${embeddedName}"; src: url(data:${mimeForFontUrl(candidate.url)};base64,${base64}); }`,
-      );
-      embeddedNameFor.set(
-        candidate.family,
-        `"${embeddedName}", "${candidate.family}", ${candidate.category}`,
-      );
-    } catch {
-      // rede/CORS falhou: mantém o fallback de pilha genérica já registrado acima.
-    }
   }
+
+  // Busca todas as fontes em paralelo (cada uma com seu próprio timeout) em
+  // vez de uma de cada vez — antes a lentidão de uma fonte somava na próxima.
+  const buffers = await Promise.all(
+    byUsage.map((candidate) => (candidate.url ? fetchFontBuffer(candidate.url) : Promise.resolve(null))),
+  );
+
+  byUsage.forEach((candidate, index) => {
+    const buffer = buffers[index];
+    if (!candidate.url || !buffer) return;
+    if (totalBytes + buffer.byteLength > MAX_EMBEDDED_BYTES) return;
+    totalBytes += buffer.byteLength;
+
+    const base64 = arrayBufferToBase64(buffer);
+    const embeddedName = sanitizeFontName(candidate.family);
+    styles.push(
+      `@font-face { font-family: "${embeddedName}"; src: url(data:${mimeForFontUrl(candidate.url)};base64,${base64}); }`,
+    );
+    embeddedNameFor.set(
+      candidate.family,
+      `"${embeddedName}", "${candidate.family}", ${candidate.category}`,
+    );
+  });
 
   return {
     styleBlock: styles.length > 0 ? `<defs><style>${styles.join('\n')}</style></defs>` : '',

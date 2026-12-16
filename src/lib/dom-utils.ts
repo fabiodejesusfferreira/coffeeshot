@@ -247,13 +247,22 @@ function serializeRegion(
   const fontUsage = new Map<string, FontCandidate>();
 
   for (const el of elements) {
-    const rect = el.getBoundingClientRect();
-    if (!intersectsRegion(rect, originX, originY, width, height)) continue;
+    try {
+      const rect = el.getBoundingClientRect();
+      if (!intersectsRegion(rect, originX, originY, width, height)) continue;
 
-    const style = getComputedStyle(el);
-    if (!isVisible(style)) continue;
+      const style = getComputedStyle(el);
+      if (!isVisible(style)) continue;
 
-    nodes.push(...classifyElement(el, style, originX, originY, rasterScale, fontUsage));
+      nodes.push(...classifyElement(el, style, originX, originY, rasterScale, fontUsage));
+    } catch {
+      // Um elemento com estilo/layout incomum (ex.: dentro de um <iframe> que
+      // navegou no meio da captura) não pode derrubar a captura inteira — a
+      // página real tem milhares de nós e sempre haverá algum caso extremo;
+      // melhor perder esse nó do que deixar o resultado inteiro nunca chegar
+      // ao background (sem persistResult, nenhuma das 4 ações teria o que exportar).
+      continue;
+    }
   }
 
   return {

@@ -42,6 +42,22 @@ describe('rasterizeElement (CORS taint)', () => {
   });
 });
 
+describe('serializeViewport (resiliência)', () => {
+  beforeEach(stubFixedRect);
+
+  it('ignora um elemento que quebra ao calcular estilo/layout em vez de abortar a captura inteira', () => {
+    document.body.innerHTML = '<div id="broken">quebrado</div><p>texto normal</p>';
+    const broken = document.getElementById('broken') as HTMLElement;
+    broken.getBoundingClientRect = () => {
+      throw new Error('layout indisponível (ex.: nó dentro de um iframe que navegou)');
+    };
+
+    const result = serializeViewport();
+
+    expect(result.nodes.some((node) => node.kind === 'text' && node.content === 'texto normal')).toBe(true);
+  });
+});
+
 describe('classifyElement (background + direct text)', () => {
   beforeEach(stubFixedRect);
 

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>CoffeeShot Fixture</title>
+<style>
+  body { margin: 0; font-family: Arial, sans-serif; background: #fff; }
+  h1 { margin: 16px; font-size: 28px; }
+  #card { margin: 16px; width: 320px; padding: 16px; background: #fde68a; border-radius: 8px; }
+  #card p { margin: 0 0 8px; font-size: 16px; color: #111; }
+  #tall { height: 2400px; margin: 16px; background: linear-gradient(#e0f2fe, #bae6fd); }
+  #footer { margin: 16px; font-size: 20px; }
+</style>
+</head>
+<body>
+<h1 id="title">CoffeeShot Fixture</h1>
+<div id="card">
+  <p>Texto do cartão de teste</p>
+  <img id="img" width="64" height="64" alt="" src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='64' height='64' fill='%23ef4444'/%3E%3C/svg%3E">
+  <canvas id="cv" width="64" height="64"></canvas>
+</div>
+<div id="tall"></div>
+<div id="footer">Rodapé da página inteira</div>
+<script>
+  const c = document.getElementById('cv').getContext('2d');
+  c.fillStyle = '#22c55e'; c.fillRect(0, 0, 64, 64);
+</script>
+</body>
+</html>

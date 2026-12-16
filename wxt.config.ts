@@ -15,6 +15,17 @@ export default defineConfig({
       128: 'icons/icon-128.png',
     },
     permissions: ['activeTab', 'contextMenus', 'storage', 'downloads'],
+    // Só no build de testes E2E (`npm run build:e2e:*`, via COFFEESHOT_E2E=1): sem clique real no ícone da
+    // toolbar o `activeTab` nunca é concedido, e `tabs.captureVisibleTab`
+    // (usado pela captura de página inteira) exigiria ele ou `<all_urls>`.
+    ...(process.env.COFFEESHOT_E2E === '1'
+      ? {
+          host_permissions: ['<all_urls>'],
+          // Firefox/geckodriver não navegam direto para moz-extension://;
+          // a página de teste abre o popup.html via window.open.
+          web_accessible_resources: [{ resources: ['popup.html'], matches: ['<all_urls>'] }],
+        }
+      : {}),
     browser_specific_settings: {
       gecko: {
         id: 'coffeeshot@editoradogomaker.com',

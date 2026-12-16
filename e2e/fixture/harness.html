@@ -1,0 +1,8 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CoffeeShot popup harness</title>
+<!-- Hospeda o popup.html da extensão num iframe: o geckodriver não controla
+     páginas moz-extension:// abertas como aba (privileged scope), mas controla iframes. -->
+<iframe id="popup" style="width:320px;height:420px;border:1px solid #888"
+        allow="clipboard-write; clipboard-read"></iframe>
+<script>document.getElementById('popup').src = new URLSearchParams(location.search).get('src');</script>

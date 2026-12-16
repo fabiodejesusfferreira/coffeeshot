@@ -1,4 +1,4 @@
-import { base64ToBlob } from '@/lib/blob-codec';
+import { rasterizeSvgToPng3x } from '@/export/png-rasterizer';
 import { onMessage, send } from '@/messaging/bus';
 import type {
   ExportAction,
@@ -15,12 +15,12 @@ export interface ResultPanelData {
 
 /**
  * Popup pós-captura: 4 combinações formato (PNG/SVG) x ação (copiar/baixar).
- * `download` é resolvido inteiramente pelo background (`browser.downloads`,
- * sem DOM necessário). `copy` precisa da Clipboard API, que exige um
+ * SVG `download` é resolvido pelo background (`browser.downloads`); PNG
+ * (copiar e baixar) é rasterizado e entregue aqui, pois precisa de DOM. `copy` precisa da Clipboard API, que exige um
  * documento focado — por isso o background só prepara os bytes/texto e manda
  * de volta (`export-copy-ready`) para o result-panel efetivar a cópia aqui.
  */
-export function renderResultPanel(container: HTMLElement, _result: ResultPanelData): void {
+export function renderResultPanel(container: HTMLElement, result: ResultPanelData): void {
   container.innerHTML = `
     <p id="result-status">Captura pronta.</p>
     <button type="button" data-format="svg" data-action="copy">Copiar SVG</button>
@@ -48,6 +48,14 @@ export function renderResultPanel(container: HTMLElement, _result: ResultPanelDa
       const format = button.dataset.format as ExportFormat;
       const action = button.dataset.action as ExportAction;
       setStatus(action === 'copy' ? 'Copiando…' : 'Baixando…');
+      if (format === 'png') {
+        // Rasterização precisa de DOM: feita aqui, não no background.
+        void exportPng(result, action).then(
+          () => setStatus(action === 'copy' ? 'PNG copiado.' : 'PNG baixado.'),
+          () => setStatus(action === 'copy' ? 'Falha ao copiar — tente novamente.' : 'Falha ao baixar — tente novamente.'),
+        );
+        return;
+      }
       const message: ExportRequestMessage = { v: 1, type: 'export-request', format, action };
       void send(message);
     });
@@ -55,11 +63,23 @@ export function renderResultPanel(container: HTMLElement, _result: ResultPanelDa
 }
 
 async function copyReadyData(message: ExportCopyReadyMessage): Promise<void> {
-  if (message.format === 'svg') {
-    await copySvg(message.data);
+  await copySvg(message.data);
+}
+
+async function exportPng(result: ResultPanelData, action: ExportAction): Promise<void> {
+  const png = await rasterizeSvgToPng3x(result.svg, result.width, result.height);
+  if (action === 'copy') {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
     return;
   }
-  await copyPng(message.data);
+  const url = URL.createObjectURL(png);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'coffeeshot.png';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 async function copySvg(svg: string): Promise<void> {
@@ -73,9 +93,4 @@ async function copySvg(svg: string): Promise<void> {
     // para copiar o conteúdo do SVG como texto, que sempre funciona.
     await navigator.clipboard.writeText(svg);
   }
-}
-
-async function copyPng(base64: string): Promise<void> {
-  const blob = base64ToBlob(base64, 'image/png');
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
 }

@@ -1,6 +1,5 @@
 import { startFullpageCapture } from '@/capture/fullpage-capture';
 import { buildMasterSvg } from '@/export/export-pipeline';
-import { rasterizeSvgToPng3x } from '@/export/png-rasterizer';
 import { base64ToDataUrl, blobToBase64 } from '@/lib/blob-codec';
 import { debugLog } from '@/lib/debug-log';
 import { captureVisibleTab, onMessage, send } from '@/messaging/bus';
@@ -54,39 +53,25 @@ async function handleExportRequest(message: ExportRequestMessage): Promise<void>
   const result = await getCurrentResult();
   if (!result) return;
 
-  if (message.format === 'svg') {
-    if (message.action === 'download') {
-      const dataUrl = base64ToDataUrl(await blobToBase64(new Blob([result.svg])), 'image/svg+xml');
-      await browser.downloads.download({ url: dataUrl, filename: 'coffeeshot.svg', saveAs: false });
-      return;
-    }
-    const toSend: ExportCopyReadyMessage = {
-      v: 1,
-      type: 'export-copy-ready',
-      format: 'svg',
-      data: result.svg,
-    };
-    try {
-      await send(toSend);
-    } catch {
-      // popup fechado antes de confirmar a cópia — nada a fazer sem documento focado
-    }
-    return;
-  }
-
-  const png = await rasterizeSvgToPng3x(result.svg, result.width, result.height);
-  const base64 = await blobToBase64(png);
+  // PNG é rasterizado e entregue pelo próprio popup (precisa de DOM; ver png-rasterizer.ts).
+  if (message.format !== 'svg') return;
 
   if (message.action === 'download') {
-    await browser.downloads.download({
-      url: base64ToDataUrl(base64, 'image/png'),
-      filename: 'coffeeshot.png',
-      saveAs: false,
-    });
+    // Firefox nega data: URL em downloads.download; Chrome MV3 (service worker) não tem createObjectURL.
+    const blob = new Blob([result.svg], { type: 'image/svg+xml' });
+    const url =
+      typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(blob)
+        : base64ToDataUrl(await blobToBase64(blob), 'image/svg+xml');
+    await browser.downloads.download({ url, filename: 'coffeeshot.svg', saveAs: false });
     return;
   }
-
-  const toSend: ExportCopyReadyMessage = { v: 1, type: 'export-copy-ready', format: 'png', data: base64 };
+  const toSend: ExportCopyReadyMessage = {
+    v: 1,
+    type: 'export-copy-ready',
+    format: 'svg',
+    data: result.svg,
+  };
   try {
     await send(toSend);
   } catch {

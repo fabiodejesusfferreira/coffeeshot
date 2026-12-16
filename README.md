@@ -8,6 +8,11 @@ a arquitetura completa.
 
 ## Desenvolvimento
 
+Requer Node >=22 (ver `engines` em `package.json`) — `wxt`/`vite` quebram em
+Node <20 (`node:util.parseEnv` ausente) e `vitest`/`rolldown` quebram em Node
+<21.7/22 (`node:util.styleText` ausente). Use `nvm use` (ou equivalente) antes
+de rodar qualquer script abaixo se o Node padrão da máquina for mais antigo.
+
 ```sh
 npm install
 npm run dev            # Chromium (padrão)

@@ -32,6 +32,11 @@ export interface CaptureFullpageMessage extends BaseMessage {
   type: 'capture-fullpage';
 }
 
+/** content script -> background: pede 1 frame (tabs.captureVisibleTab) durante o scroll+stitch. */
+export interface CaptureFrameMessage extends BaseMessage {
+  type: 'capture-frame';
+}
+
 /** content script -> background: resultado bruto da captura (subtree serializada ou frames p/ stitch). */
 export interface CaptureResultMessage extends BaseMessage {
   type: 'capture-result';
@@ -72,6 +77,7 @@ export type CoffeeShotMessage =
   | CaptureMarkedElementMessage
   | CaptureViewportMessage
   | CaptureFullpageMessage
+  | CaptureFrameMessage
   | CaptureResultMessage
   | MasterSvgReadyMessage
   | ExportRequestMessage

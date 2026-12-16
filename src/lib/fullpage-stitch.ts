@@ -1,0 +1,122 @@
+import { send } from '@/messaging/bus';
+import type { SerializedViewport } from './dom-utils';
+
+interface CapturedFrame {
+  dataUrl: string;
+  scrollY: number;
+}
+
+function waitForPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
+}
+
+async function requestFrame(): Promise<string> {
+  return (await send({ v: 1, type: 'capture-frame' })) as string;
+}
+
+async function loadBitmap(dataUrl: string): Promise<ImageBitmap> {
+  const blob = await (await fetch(dataUrl)).blob();
+  return createImageBitmap(blob);
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error as DOMException);
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Costura os bitmaps num único canvas, cada um na posição de scroll onde foi
+ * capturado. `scale` reconcilia pixels CSS (scrollY, viewportHeight) com os
+ * pixels do bitmap (que já vem em devicePixelRatio, igual ao resto do
+ * export-pipeline rasteriza nós individuais em escala >1).
+ */
+async function stitchFrames(frames: CapturedFrame[], viewportWidth: number, totalHeight: number): Promise<string> {
+  const first = await loadBitmap(frames[0]!.dataUrl);
+  const scale = first.width / viewportWidth || 1;
+  const canvas = new OffscreenCanvas(first.width, Math.round(totalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    first.close();
+    return frames[0]!.dataUrl;
+  }
+
+  ctx.drawImage(first, 0, 0);
+  first.close();
+
+  for (let i = 1; i < frames.length; i += 1) {
+    const frame = frames[i]!;
+    const bitmap = await loadBitmap(frame.dataUrl);
+    ctx.drawImage(bitmap, 0, Math.round(frame.scrollY * scale));
+    bitmap.close();
+  }
+
+  const blob = await canvas.convertToBlob({ type: 'image/png' });
+  return blobToDataUrl(blob);
+}
+
+/**
+ * Modo 3 (página inteira): rola a página em incrementos de 1 viewport,
+ * pedindo ao background um frame (`tabs.captureVisibleTab`, única API que só
+ * existe lá) a cada parada, e costura os bitmaps num único canvas.
+ *
+ * Usa a posição de scroll *real* (`window.scrollY` depois do clamp do
+ * navegador), não um incremento aritmético ingênuo — é isso que evita tanto
+ * corte (um pedaço do conteúdo nunca capturado) quanto duplicação (o último
+ * frame, perto do fim da página, alinha exatamente com o fundo real em vez de
+ * avançar um viewport inteiro para além do conteúdo e repetir o trecho final).
+ *
+ * Limitação assumida (fora do escopo do "scroll + stitch" descrito na seção
+ * 1): só rolagem vertical. Overflow horizontal da página não é stitched — a
+ * largura usada é a do viewport, não `scrollWidth`.
+ *
+ * Escopo assumido: texto não é vetorizado neste modo (o resultado é um único
+ * nó raster cobrindo a página inteira) — a seção 5 já antecipa isso ("lista
+ * de frames de bitmap para stitch", em vez de "subtree serializada" como nos
+ * outros dois modos). Ainda assim o resultado final é um único SVG mestre
+ * (um <image> no viewBox da página inteira), satisfazendo o critério do
+ * checkpoint 8.
+ */
+export async function captureFullpage(): Promise<SerializedViewport> {
+  const originalScrollX = window.scrollX;
+  const originalScrollY = window.scrollY;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const totalHeight = Math.max(document.documentElement.scrollHeight, viewportHeight);
+
+  window.scrollTo(0, 0);
+  await waitForPaint();
+
+  const frames: CapturedFrame[] = [];
+  let lastScrollY = -1;
+
+  for (;;) {
+    const actualScrollY = window.scrollY;
+    if (actualScrollY === lastScrollY) break; // scrollTo não moveu nada: página já no fundo.
+
+    frames.push({ dataUrl: await requestFrame(), scrollY: actualScrollY });
+    lastScrollY = actualScrollY;
+
+    if (actualScrollY + viewportHeight >= totalHeight) break;
+
+    window.scrollTo(0, actualScrollY + viewportHeight);
+    await waitForPaint();
+  }
+
+  window.scrollTo(originalScrollX, originalScrollY);
+
+  const stitchedDataUrl = await stitchFrames(frames, viewportWidth, totalHeight);
+
+  return {
+    width: viewportWidth,
+    height: totalHeight,
+    devicePixelRatio: window.devicePixelRatio,
+    nodes: [{ kind: 'raster', dataUrl: stitchedDataUrl, x: 0, y: 0, width: viewportWidth, height: totalHeight }],
+    fonts: [],
+  };
+}

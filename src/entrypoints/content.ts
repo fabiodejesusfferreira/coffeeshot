@@ -1,5 +1,6 @@
 import { onMessage, send } from '@/messaging/bus';
 import { serializeElement, serializeViewport } from '@/lib/dom-utils';
+import { captureFullpage } from '@/lib/fullpage-stitch';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -21,6 +22,14 @@ export default defineContentScript({
     function runElementExportPipeline(root: Element): void {
       if (!(root instanceof HTMLElement)) return;
       const payload = serializeElement(root);
+      void send({ v: 1, type: 'capture-result', payload });
+    }
+
+    // Checkpoint 8: scroll + stitch roda em lib/fullpage-stitch.ts (precisa de
+    // window/document); aqui só chama e manda o resultado pelo mesmo
+    // capture-result/export-pipeline dos outros dois modos.
+    async function runFullpageExportPipeline(): Promise<void> {
+      const payload = await captureFullpage();
       void send({ v: 1, type: 'capture-result', payload });
     }
 
@@ -58,7 +67,8 @@ export default defineContentScript({
           return Promise.resolve(metadata);
         }
         case 'capture-fullpage':
-          console.log('[CoffeeShot] capturar página inteira');
+          console.log('[CoffeeShot] capturar página inteira (scroll + stitch)');
+          void runFullpageExportPipeline();
           return undefined;
       }
     });

@@ -1,12 +1,12 @@
 import { runCapture } from '@/capture/capture-controller';
+import { startFullpageCapture } from '@/capture/fullpage-capture';
 import { buildMasterSvg } from '@/export/export-pipeline';
 import { rasterizeSvgToPng3x } from '@/export/png-rasterizer';
 import { base64ToDataUrl, blobToBase64 } from '@/lib/blob-codec';
-import { onMessage, send } from '@/messaging/bus';
+import { captureVisibleTab, onMessage, send } from '@/messaging/bus';
 import { registerContextMenus } from '@/triggers/context-menu';
 import { browser } from 'wxt/browser';
 import type {
-  CaptureFullpageMessage,
   EnterSelectionModeMessage,
   ExportCopyReadyMessage,
   ExportRequestMessage,
@@ -113,6 +113,12 @@ export default defineBackground(() => {
       return;
     }
 
+    if (message.type === 'capture-frame') {
+      const windowId = sender.tab?.windowId;
+      if (windowId === undefined) return undefined;
+      return captureVisibleTab(windowId);
+    }
+
     if (message.type !== 'start-capture') return;
 
     // Nova captura começando: descarta o resultado anterior para o popup não
@@ -133,11 +139,9 @@ export default defineBackground(() => {
       case 'viewport':
         await runCapture('viewport', tabId, windowId);
         break;
-      case 'fullpage': {
-        const toSend: CaptureFullpageMessage = { v: 1, type: 'capture-fullpage' };
-        await send(toSend, tabId);
+      case 'fullpage':
+        await startFullpageCapture(tabId);
         break;
-      }
     }
   });
 

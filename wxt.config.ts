@@ -33,4 +33,9 @@ export default defineConfig({
       },
     },
   },
+  webExt: {
+    binaries: {
+      chrome: '/usr/bin/brave-browser',
+    },
+  },
 });

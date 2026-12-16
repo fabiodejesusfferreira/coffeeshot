@@ -72,11 +72,16 @@ coffeeshot/
 │   └── icons/                    # ícones da extensão (16/32/48/128)
 └── src/
     ├── entrypoints/
-    │   ├── background.ts         # service worker: comandos de atalho, menu de contexto, orquestra captura/exportação
-    │   ├── content.ts            # content script: overlay de seleção, rastreio do elemento sob o botão direito, serialização DOM, scroll
-    │   └── popup/
+    │   ├── background.ts         # service worker: comandos de atalho, menu de contexto, orquestra captura/exportação,
+    │   │                         # guarda sourceTabId por captura, grava resultado em storage.session, abre a aba de resultado
+    │   ├── content.ts            # content script: dim overlay + highlight de seleção, rastreio do elemento sob o botão direito, serialização DOM, scroll
+    │   ├── popup/
+    │   │   ├── index.html
+    │   │   └── main.ts           # UI: mode-picker (escolher modo de captura), disparar ação, link "Alterar atalho de teclado"
+    │   └── result/
     │       ├── index.html
-    │       └── main.ts           # UI: mode-picker (escolher modo de captura), disparar ação
+    │       └── main.ts           # aba própria de pré-visualização: lê o resultado de storage.session, mostra
+    │                              # a captura em tamanho real, os 4 botões formato x ação e o botão "Nova captura"
     ├── triggers/
     │   └── context-menu.ts       # registra os 3 itens do menu de contexto e roteia cada clique para o modo certo
     ├── capture/
@@ -94,8 +99,7 @@ coffeeshot/
     │   ├── types.ts              # contrato de mensagens (union discriminada, versionado)
     │   └── bus.ts                # wrapper tipado sobre runtime.sendMessage/onMessage
     ├── ui/
-    │   ├── selection-overlay.ts  # overlay injetado no content script p/ highlight/clique
-    │   └── result-panel.ts       # popup pós-captura: escolher formato (PNG/SVG) x ação (copiar/baixar)
+    │   └── selection-overlay.ts  # dim overlay de tela inteira + highlight tracejado do elemento sob o cursor (modo elemento)
     └── lib/
         └── dom-utils.ts          # helpers de serialização/computed style
 ```
@@ -156,7 +160,11 @@ Para cada `font-family` computado usado em algum `<text>` capturado:
    coordenadas do SVG.
 6. Resultado: o **SVG mestre**, contendo os dois tipos de conteúdo. É o que fica
    em memória até o usuário escolher o que fazer com ele.
-7. Na tela de resultado, o usuário escolhe formato × ação:
+7. O SVG mestre pronto é gravado em `browser.storage.session` (chaveado por um
+   `captureId` gerado na hora) e o `background` abre uma **aba própria** com
+   `browser.tabs.create({ url: runtime.getURL('result.html?id=' + captureId) })`
+   — ver seção 7.2 para o motivo de ser aba e não popup. Nessa aba, o usuário
+   escolhe formato × ação:
    - **Copiar SVG** / **Baixar SVG** → usa o SVG mestre direto, sem conversão.
    - **Copiar PNG** / **Baixar PNG** → `png-rasterizer` desenha o SVG mestre
      inteiro num canvas na escala 3x (`canvas.width/height = tamanho_logico * 3`)
@@ -165,6 +173,8 @@ Para cada `font-family` computado usado em algum `<text>` capturado:
    - Rasterizar para PNG é sempre o último passo, disparado sob demanda — nunca
      parte do caminho de captura em si, para não pagar o custo de rasterização
      quando o usuário só quer o SVG.
+   - **Nova captura** → botão sempre visível na aba de resultado, independente
+     de já ter copiado/baixado algo. Ver seção 7.2 para o fluxo completo.
 
 ## 5. Mensageria (background / content script / popup)
 
@@ -176,10 +186,21 @@ Para cada `font-family` computado usado em algum `<text>` capturado:
 - `content script` → `background`: dados capturados (subtree serializada, ou lista
   de frames de bitmap para stitch).
 - `background` executa o `export-pipeline` (processo mais pesado fica fora do
-  content script para não travar a página) e entrega o SVG mestre ao `popup`.
-- `popup` (`result-panel`) → `background`: comando de formato × ação ("copiar
-  PNG", "baixar SVG" etc.). Se for PNG, `background` chama `png-rasterizer`
-  antes de copiar/baixar; se for SVG, usa o SVG mestre direto.
+  content script para não travar a página), grava o SVG mestre em
+  `storage.session` sob um `captureId` e guarda o `sourceTabId` (a aba onde a
+  captura aconteceu) associado a esse mesmo `captureId`.
+- `background` abre a aba de resultado (`entrypoints/result`) passando o
+  `captureId` pela query string — a aba lê o conteúdo de `storage.session`,
+  nunca via `runtime.sendMessage` (payload de uma página inteira em SVG pode
+  ultrapassar limites práticos de mensagem).
+- `entrypoints/result` → `background`: comando de formato × ação ("copiar PNG",
+  "baixar SVG" etc.). Se for PNG, `background` chama `png-rasterizer` antes de
+  copiar/baixar; se for SVG, usa o SVG mestre direto.
+- `entrypoints/result` → `background`: comando "nova captura", carregando o
+  `sourceTabId` guardado. `background` reativa essa aba (`tabs.update({active:
+  true})`) e reenvia para o content script dela a mesma mensagem que o atalho/
+  toolbar dispara ("entrar em modo de seleção"), reaproveitando o fluxo descrito
+  na seção 7. A aba de resultado então se fecha (`window.close()`).
 - Toda chamada de API de browser passa pelo polyfill do WXT — nunca `chrome.*` ou
   `browser.*` direto nos módulos de `capture/` ou `export/`.
 
@@ -187,6 +208,9 @@ Para cada `font-family` computado usado em algum `<text>` capturado:
 
 - `wxt.config.ts` define permissões, ícones e nome únicos; o WXT gera
   `manifest.json` específico por alvo no momento do build.
+- Permissões adicionais exigidas pela aba de resultado: `tabs` (abrir/reativar
+  aba, saber o `sourceTabId`) e `storage` (usar `storage.session` para o SVG
+  mestre entre `background` e `entrypoints/result`).
 - Comandos: `wxt build -b firefox` e `wxt build -b chrome` (Edge/Brave consomem o
   pacote Chromium sem alteração).
 - CI (quando configurado pelo DevOps) deve rodar os dois builds e falhar se um dos
@@ -255,6 +279,71 @@ extensão ou pelo próprio SO), isso é tratado pelo próprio navegador — a
 extensão não tem como detectar conflito antes, só pode guiar o usuário até a
 tela de remapear.
 
+### 7.2 Feedback visual durante a seleção, aba de resultado e "Nova captura"
+
+Ressalva do Fábio ao testar o checkpoint 1: nenhum indício visível de que a
+extensão está ativa depois de acionar um gatilho, e a sensação de "demora".
+Decisão: a causa raiz não é necessariamente performance — é a ausência total
+de feedback entre o clique/atalho e a tela de resultado. A arquitetura resolve
+isso em duas pontas (feedback imediato + fluxo de resultado), e deixa
+performance real como assunto à parte (ver nota ao final desta seção).
+
+**a) Durante o modo de seleção (qualquer um dos 3 modos), no `content.ts`:**
+
+1. Ao entrar em modo de seleção, o content script injeta um overlay de tela
+   inteira (`position: fixed; inset: 0; background: rgba(0,0,0,0.15);
+   pointer-events: none; z-index` máximo), confirmando instantaneamente que o
+   modo está ativo. `pointer-events: none` garante que ele nunca bloqueia o
+   clique real no elemento abaixo.
+2. **Modo elemento**: listeners nativos de `mouseover`/`mouseout` em
+   `document` (não no overlay) aplicam/removem uma classe no elemento sob o
+   cursor com `outline: 2px dashed rgba(255,255,255,0.9)` + leve
+   `box-shadow`/`filter: brightness(1.08)` para o destaque branco pedido —
+   isso deixa claro, antes do clique, exatamente o que será capturado.
+3. **Modo área visível**: não há elemento único para destacar, então o feedback
+   é o overlay escurecido genérico mais um pequeno indicador fixo no canto
+   ("Capturando área visível…", com spinner simples) — suficiente para
+   confirmar que a extensão está processando, sem exigir interação.
+3.1. **Modo página inteira** (variação específica, mesmo mecanismo do item 3,
+   cor e texto diferentes): durante o scroll suave já existente para montar o
+   stitch, o overlay de tela inteira usa tingimento **verde** em vez do
+   escurecido genérico (`background: rgba(34, 197, 94, 0.18)` — ou tom
+   equivalente, a definir com o Design Lead se/quando houver design system
+   formal) em vez de `rgba(0,0,0,0.15)`, somado a um indicador de carregamento
+   fixo (spinner + texto) com a mensagem exata: **"Capturando a página com a
+   melhor qualidade possível. Aguarde!"**. Esse overlay cobre toda a janela
+   visível e acompanha o scroll (`position: fixed`), permanecendo visível do
+   início ao fim do processo de stitch — não só no primeiro frame.
+4. `Esc` cancela o modo de seleção e remove todo overlay/listener — nenhum
+   estado residual na página depois de cancelar.
+5. Todo esse overlay é removido assim que a captura é confirmada ou cancelada;
+   `selection-overlay.ts` concentra essa lógica para não vazar DOM temporário
+   para o resto do content script.
+
+**b) Aba de resultado em vez de popup — motivo:**
+
+Um popup de MV3 fecha sozinho ao perder foco (clicar fora, trocar de aba) e
+não tem espaço de tela para mostrar a captura em tamanho real com boa
+pré-visualização. Por isso o resultado abre numa **aba própria**
+(`entrypoints/result`, fluxo completo na seção 5), que permanece aberta
+independente de foco, permite ver a captura em escala real/zoom e cabe os 4
+botões de formato × ação com folga.
+
+**c) Botão "Nova captura":**
+
+Sempre visível na aba de resultado, independente de já ter copiado/baixado
+algo. Ao clicar, dispara o comando "nova captura" descrito na seção 5: a aba
+original (`sourceTabId`) é reativada e entra direto em modo de seleção (o
+mesmo overlay do item **a**), sem precisar o usuário acionar atalho/menu/
+toolbar de novo; a aba de resultado se fecha sozinha.
+
+**Nota sobre a "demora" relatada**: se, depois do overlay de feedback acima
+estar implementado, o tempo entre clique e overlay aparecer continuar
+perceptível, isso é um problema de performance de implementação (ex.: custo de
+injeção do content script, ou do `export-pipeline` bloqueando antes de
+mostrar o overlay) — não uma lacuna de arquitetura — e cabe ao Reviewer/Dev
+investigar como débito técnico separado, fora do escopo desta decisão.
+
 ## 8. Como o Architect acompanha o progresso
 
 Checkpoints obrigatórios, nesta ordem, cada um revisado antes de liberar o próximo:
@@ -274,9 +363,22 @@ Checkpoints obrigatórios, nesta ordem, cada um revisado antes de liberar o pró
    `export-pipeline` pronto ainda (pode só logar qual modo foi pedido); atalho
    e clique no ícone abrem o mesmo popup; link "Alterar atalho de teclado"
    abre a tela nativa certa em cada alvo de build.*
-4. **Captura de viewport** (o modo mais simples) — devolve bitmap bruto.
+4. **Feedback visual de seleção** — overlay de tela escurecida + highlight
+   tracejado/branco no elemento sob o cursor (modo elemento), indicador fixo
+   de "Capturando área visível…" (modo viewport), e no modo página inteira o
+   tingimento **verde** + mensagem "Capturando a página com a melhor qualidade
+   possível. Aguarde!" acompanhando o scroll suave existente (ver seção 7.2,
+   item 3.1). `Esc` cancela e limpa em todos os modos.
+   *Critério: overlay aparece em menos de ~100ms após o gatilho (percepção
+   imediata de "a extensão está ativa"); nenhum DOM/listener residual fica na
+   página depois de cancelar ou concluir; o overlay nunca bloqueia o clique
+   real no elemento (checar `pointer-events`); no modo página inteira, o
+   tingimento verde e a mensagem de loading permanecem visíveis durante todo o
+   scroll+stitch (não somem no meio do processo) e a cor/mensagem batem
+   exatamente com o texto especificado por Fábio.*
+5. **Captura de viewport** (o modo mais simples) — devolve bitmap bruto.
    *Critério: captura devolve imagem, sem ainda passar pelo pipeline SVG.*
-5. **Pipeline de exportação em cima do viewport** — primeira prova do
+6. **Pipeline de exportação em cima do viewport** — primeira prova do
    diferencial (texto vira SVG, imagem vira raster 3x embutido).
    *Critério: abrir o SVG mestre num editor de SVG (Inkscape/Illustrator ou
    inspeção de DOM do arquivo) e confirmar que todo texto é `<text>` real —
@@ -285,21 +387,26 @@ Checkpoints obrigatórios, nesta ordem, cada um revisado antes de liberar o pró
    os dois caminhos de fonte (uma família embutível com `@font-face` base64 e
    uma indisponível para embutir, confirmando que cai na pilha de fallback
    genérica em vez de ficar sem texto/tofu).*
-6. **Tela de resultado (formato × ação)** — `result-panel` oferece as 4
-   combinações (copiar/baixar × PNG/SVG); `png-rasterizer` implementado.
+7. **Aba de resultado (formato × ação + Nova captura)** — `entrypoints/result`
+   abre em aba própria via `tabs.create`, lê o SVG mestre de `storage.session`,
+   oferece as 4 combinações (copiar/baixar × PNG/SVG), `png-rasterizer`
+   implementado, e o botão "Nova captura" funcional.
    *Critério: SVG copiado/baixado é bit-a-bit o SVG mestre (nenhuma conversão);
    PNG copiado/baixado está nitidamente em 3x (comparar dimensões em pixel do
    PNG com o tamanho lógico capturado × 3); escolher PNG não deve exigir
-   recapturar nem alterar o SVG mestre em memória.*
-7. **Captura de elemento** — reusa o pipeline do passo 5 trocando só a origem do
+   recapturar nem alterar o SVG mestre em memória; a aba abre automaticamente
+   sem exigir clique extra do usuário; "Nova captura" reativa a aba de origem
+   e entra em modo de seleção sem precisar acionar atalho/menu/toolbar de novo,
+   e fecha a aba de resultado sozinha.*
+8. **Captura de elemento** — reusa o pipeline do passo 6 trocando só a origem do
    nó raiz; aqui o item "Capturar este elemento" do menu de contexto (passo 3)
    passa a produzir o SVG de verdade, não só logar. *Critério: nenhuma lógica
    de exportação duplicada em `element-capture.ts`.*
-8. **Página inteira (scroll + stitch)** — critério mais arriscado tecnicamente.
+9. **Página inteira (scroll + stitch)** — critério mais arriscado tecnicamente.
    *Critério: nenhuma duplicação de conteúdo nem corte entre frames do stitch;
    ainda produz um único SVG mestre.*
-9. **Build dual-alvo final + empacotamento** — `.zip`/`.xpi` dos dois alvos gerados
-   e instaláveis manualmente para teste.
+10. **Build dual-alvo final + empacotamento** — `.zip`/`.xpi` dos dois alvos
+    gerados e instaláveis manualmente para teste.
 
 Em cada checkpoint, o Architect verifica:
 - O módulo entregue está na pasta prevista (sem lógica de exportação vazando para

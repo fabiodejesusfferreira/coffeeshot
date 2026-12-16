@@ -1,4 +1,3 @@
-import { runCapture } from '@/capture/capture-controller';
 import { startFullpageCapture } from '@/capture/fullpage-capture';
 import { buildMasterSvg } from '@/export/export-pipeline';
 import { rasterizeSvgToPng3x } from '@/export/png-rasterizer';
@@ -7,6 +6,7 @@ import { captureVisibleTab, onMessage, send } from '@/messaging/bus';
 import { registerContextMenus } from '@/triggers/context-menu';
 import { browser } from 'wxt/browser';
 import type {
+  CaptureViewportMessage,
   EnterSelectionModeMessage,
   ExportCopyReadyMessage,
   ExportRequestMessage,
@@ -127,8 +127,7 @@ export default defineBackground(() => {
 
     const [activeTab] = await browser.tabs.query({ active: true, currentWindow: true });
     const tabId = activeTab?.id;
-    const windowId = activeTab?.windowId;
-    if (tabId === undefined || windowId === undefined) return;
+    if (tabId === undefined) return;
 
     switch (message.mode) {
       case 'element': {
@@ -136,9 +135,11 @@ export default defineBackground(() => {
         await send(toSend, tabId);
         break;
       }
-      case 'viewport':
-        await runCapture('viewport', tabId, windowId);
+      case 'viewport': {
+        const toSend: CaptureViewportMessage = { v: 1, type: 'capture-viewport' };
+        await send(toSend, tabId);
         break;
+      }
       case 'fullpage':
         await startFullpageCapture(tabId);
         break;

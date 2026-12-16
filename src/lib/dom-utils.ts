@@ -120,8 +120,9 @@ function rasterizeElement(
     return canvas.toDataURL('image/png');
   } catch {
     // canvas "manchado" por CORS (ex.: <img> cross-origin sem access-control-allow-origin):
-    // fallback é embutir a referência original em vez de deixar a imagem ausente.
-    return el instanceof HTMLImageElement ? el.src : '';
+    // descarta o nó em vez de vazar a URL original crua no SVG (§4 do ARCHITECTURE.md
+    // exige conteúdo sempre rasterizado e embutido, nunca referenciado externamente).
+    return '';
   }
 }
 

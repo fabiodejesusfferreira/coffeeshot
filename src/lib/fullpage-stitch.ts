@@ -12,6 +12,30 @@ function waitForPaint(): Promise<void> {
   });
 }
 
+/**
+ * Esconde temporariamente todo elemento `position: fixed`/`sticky` antes de
+ * capturar um frame — do contrário headers/barras fixas aparecem em todo
+ * frame e duplicam no stitch final. Usa `visibility: hidden` (não `display:
+ * none`) para não afetar `scrollHeight`/layout. Retorna a função de restauração;
+ * o chamador deve chamá-la em `finally` para garantir restauração mesmo se a
+ * captura do frame falhar no meio.
+ */
+function hideFixedAndStickyElements(): () => void {
+  const affected: { el: HTMLElement; visibility: string }[] = [];
+  document.querySelectorAll<HTMLElement>('body *').forEach((el) => {
+    const position = getComputedStyle(el).position;
+    if (position === 'fixed' || position === 'sticky') {
+      affected.push({ el, visibility: el.style.visibility });
+      el.style.visibility = 'hidden';
+    }
+  });
+  return () => {
+    for (const { el, visibility } of affected) {
+      el.style.visibility = visibility;
+    }
+  };
+}
+
 async function requestFrame(): Promise<string> {
   return (await send({ v: 1, type: 'capture-frame' })) as string;
 }
@@ -99,7 +123,12 @@ export async function captureFullpage(): Promise<SerializedViewport> {
     const actualScrollY = window.scrollY;
     if (actualScrollY === lastScrollY) break; // scrollTo não moveu nada: página já no fundo.
 
-    frames.push({ dataUrl: await requestFrame(), scrollY: actualScrollY });
+    const restoreFixedAndSticky = hideFixedAndStickyElements();
+    try {
+      frames.push({ dataUrl: await requestFrame(), scrollY: actualScrollY });
+    } finally {
+      restoreFixedAndSticky();
+    }
     lastScrollY = actualScrollY;
 
     if (actualScrollY + viewportHeight >= totalHeight) break;

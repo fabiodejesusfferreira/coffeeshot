@@ -1,3 +1,4 @@
+import { debugLog } from '@/lib/debug-log';
 import { onMessage, send } from '@/messaging/bus';
 import { serializeElement, serializeViewport } from '@/lib/dom-utils';
 import { captureFullpage } from '@/lib/fullpage-stitch';
@@ -51,17 +52,17 @@ export default defineContentScript({
           // ui/selection-overlay.ts; ao selecionar, reusa o mesmo
           // runElementExportPipeline do menu de contexto (checkpoint 7) —
           // nenhuma lógica de exportação duplicada.
-          console.log('[CoffeeShot] entrar em modo de seleção (mode-picker: elemento)');
+          debugLog('[CoffeeShot] entrar em modo de seleção (mode-picker: elemento)');
           activateSelectionOverlay(runElementExportPipeline);
           return undefined;
         case 'capture-marked-element':
-          console.log('[CoffeeShot] capturar elemento marcado (menu de contexto):', markedElement);
+          debugLog('[CoffeeShot] capturar elemento marcado (menu de contexto):', markedElement);
           if (markedElement) runElementExportPipeline(markedElement);
           return undefined;
         case 'capture-viewport': {
           // devolve a metadata que o background precisa p/ tabs.captureVisibleTab
           // (a captura do bitmap em si só é possível no background).
-          console.log('[CoffeeShot] capturar área visível');
+          debugLog('[CoffeeShot] capturar área visível');
           const metadata = {
             width: window.innerWidth,
             height: window.innerHeight,
@@ -71,12 +72,12 @@ export default defineContentScript({
           return Promise.resolve(metadata);
         }
         case 'capture-fullpage':
-          console.log('[CoffeeShot] capturar página inteira (scroll + stitch)');
+          debugLog('[CoffeeShot] capturar página inteira (scroll + stitch)');
           void runFullpageExportPipeline();
           return undefined;
       }
     });
 
-    console.log('[CoffeeShot] content script carregado');
+    debugLog('[CoffeeShot] content script carregado');
   },
 });

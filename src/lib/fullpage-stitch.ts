@@ -91,10 +91,23 @@ function blobToDataUrl(blob: Blob): Promise<string> {
  * pixels do bitmap (que já vem em devicePixelRatio, igual ao resto do
  * export-pipeline rasteriza nós individuais em escala >1).
  */
+// Limite de dimensão de canvas 2D mais conservador entre os navegadores
+// suportados (Firefox cai pra 32767, Chromium aceita mais); acima disso o
+// navegador recusa silenciosamente ou lança — melhor falhar com uma mensagem
+// clara do que gerar um PNG corrompido/vazio numa página extremamente longa.
+const MAX_CANVAS_DIMENSION = 32767;
+
 async function stitchFrames(frames: CapturedFrame[], viewportWidth: number, totalHeight: number): Promise<string> {
   const first = await loadBitmap(frames[0]!.dataUrl);
   const scale = first.width / viewportWidth || 1;
-  const canvas = new OffscreenCanvas(first.width, Math.round(totalHeight * scale));
+  const canvasHeight = Math.round(totalHeight * scale);
+  if (first.width > MAX_CANVAS_DIMENSION || canvasHeight > MAX_CANVAS_DIMENSION) {
+    first.close();
+    throw new Error(
+      `CoffeeShot: página longa demais para o modo página inteira (canvas ${first.width}x${canvasHeight} excede o limite de ${MAX_CANVAS_DIMENSION}px do navegador).`,
+    );
+  }
+  const canvas = new OffscreenCanvas(first.width, canvasHeight);
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     first.close();

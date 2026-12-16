@@ -157,6 +157,7 @@ function intersectsRegion(
  */
 function classifyElement(
   el: HTMLElement,
+  style: CSSStyleDeclaration,
   originX: number,
   originY: number,
   rasterScale: number,
@@ -172,7 +173,6 @@ function classifyElement(
     return [{ kind: 'raster', dataUrl, x, y, width: rect.width, height: rect.height }];
   }
 
-  const style = getComputedStyle(el);
   const nodes: SerializedNode[] = [];
 
   // Fundo primeiro, texto por cima: um botão/badge com background-color e texto
@@ -253,7 +253,7 @@ function serializeRegion(
     const style = getComputedStyle(el);
     if (!isVisible(style)) continue;
 
-    nodes.push(...classifyElement(el, originX, originY, rasterScale, fontUsage));
+    nodes.push(...classifyElement(el, style, originX, originY, rasterScale, fontUsage));
   }
 
   return {

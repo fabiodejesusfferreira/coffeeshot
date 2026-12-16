@@ -1,9 +1,10 @@
 import { browser } from 'wxt/browser';
+import { debugLog } from '@/lib/debug-log';
 import { onMessage, send } from '@/messaging/bus';
 import { renderResultPanel } from '@/ui/result-panel';
 import type { CaptureMode, MasterSvgReadyMessage, StartCaptureMessage } from '@/messaging/types';
 
-console.log('[CoffeeShot] popup carregado');
+debugLog('[CoffeeShot] popup carregado');
 
 const RESULT_STORAGE_KEY = 'coffeeshotResult';
 

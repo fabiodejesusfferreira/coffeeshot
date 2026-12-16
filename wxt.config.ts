@@ -15,6 +15,15 @@ export default defineConfig({
       128: 'icons/icon-128.png',
     },
     permissions: ['activeTab', 'contextMenus', 'storage', 'downloads'],
+    browser_specific_settings: {
+      gecko: {
+        id: 'coffeeshot@editoradogomaker.com',
+        // CoffeeShot não coleta nem transmite nenhum dado do usuário.
+        data_collection_permissions: {
+          required: ['none'],
+        },
+      },
+    },
     commands: {
       _execute_action: {
         suggested_key: {

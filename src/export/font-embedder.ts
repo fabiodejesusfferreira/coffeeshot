@@ -1,3 +1,4 @@
+import { arrayBufferToBase64 } from '@/lib/blob-codec';
 import type { FontCandidate } from '@/lib/dom-utils';
 
 /** Teto configurável de fontes embutidas (seção 4.1, item 4). */
@@ -16,16 +17,6 @@ function mimeForFontUrl(url: string): string {
   if (url.endsWith('.ttf')) return 'font/ttf';
   if (url.endsWith('.otf')) return 'font/otf';
   return 'application/octet-stream';
-}
-
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
 }
 
 function sanitizeFontName(family: string): string {

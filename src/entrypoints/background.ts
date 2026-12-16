@@ -2,6 +2,7 @@ import { startFullpageCapture } from '@/capture/fullpage-capture';
 import { buildMasterSvg } from '@/export/export-pipeline';
 import { rasterizeSvgToPng3x } from '@/export/png-rasterizer';
 import { base64ToDataUrl, blobToBase64 } from '@/lib/blob-codec';
+import { debugLog } from '@/lib/debug-log';
 import { captureVisibleTab, onMessage, send } from '@/messaging/bus';
 import { registerContextMenus } from '@/triggers/context-menu';
 import { browser } from 'wxt/browser';
@@ -97,7 +98,7 @@ export default defineBackground(() => {
   registerContextMenus();
 
   onMessage(async (message, sender) => {
-    console.log('[CoffeeShot] background recebeu mensagem', message, 'de', sender.tab?.url);
+    debugLog('[CoffeeShot] background recebeu mensagem', message, 'de', sender.tab?.url);
 
     if (message.type === 'capture-result') {
       const svg = await buildMasterSvg(message.payload as SerializedViewport);
@@ -146,5 +147,5 @@ export default defineBackground(() => {
     }
   });
 
-  console.log('[CoffeeShot] background service worker iniciado');
+  debugLog('[CoffeeShot] background service worker iniciado');
 });

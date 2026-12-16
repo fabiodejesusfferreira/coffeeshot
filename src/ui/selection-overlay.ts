@@ -1,5 +1,10 @@
 const HIGHLIGHT_ID = 'coffeeshot-selection-highlight';
 
+// Guarda contra reentrada: uma chamada repetida antes de `cleanup()` (duplo
+// clique no menu/atalho, ou mensagem duplicada) senão acumula listeners e
+// highlights sobrepostos. Encerra a ativação anterior antes de abrir a nova.
+let activeCleanup: (() => void) | null = null;
+
 /**
  * Overlay de seleção (modo 1, caminho interativo do mode-picker): destaca o
  * elemento sob o cursor e, no clique, chama `onSelect` com ele — quem chamou
@@ -13,6 +18,8 @@ const HIGHLIGHT_ID = 'coffeeshot-selection-highlight';
  * movimento do mouse.
  */
 export function activateSelectionOverlay(onSelect: (el: HTMLElement) => void): void {
+  activeCleanup?.();
+
   const highlight = document.createElement('div');
   highlight.id = HIGHLIGHT_ID;
   Object.assign(highlight.style, {
@@ -61,8 +68,10 @@ export function activateSelectionOverlay(onSelect: (el: HTMLElement) => void): v
     document.removeEventListener('click', handleClick, true);
     document.removeEventListener('keydown', handleKeyDown, true);
     highlight.remove();
+    if (activeCleanup === cleanup) activeCleanup = null;
   }
 
+  activeCleanup = cleanup;
   document.addEventListener('mousemove', handleMouseMove, true);
   document.addEventListener('click', handleClick, true);
   document.addEventListener('keydown', handleKeyDown, true);

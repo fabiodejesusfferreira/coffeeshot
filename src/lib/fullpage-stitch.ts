@@ -12,6 +12,10 @@ function waitForPaint(): Promise<void> {
   });
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Esconde temporariamente todo elemento `position: fixed`/`sticky` antes de
  * capturar um frame — do contrário headers/barras fixas aparecem em todo
@@ -36,8 +40,35 @@ function hideFixedAndStickyElements(): () => void {
   };
 }
 
+// Chrome limita tabs.captureVisibleTab a ~2 chamadas/seg (MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND);
+// páginas com mais de ~2 viewports de altura estourariam a quota sem espaçamento.
+const MIN_CAPTURE_INTERVAL_MS = 550;
+const MAX_CAPTURE_ATTEMPTS = 4;
+
+let lastCaptureAt = 0;
+
+function isQuotaError(error: unknown): boolean {
+  return error instanceof Error && /MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND|quota/i.test(error.message);
+}
+
 async function requestFrame(): Promise<string> {
-  return (await send({ v: 1, type: 'capture-frame' })) as string;
+  const elapsed = Date.now() - lastCaptureAt;
+  if (elapsed < MIN_CAPTURE_INTERVAL_MS) {
+    await sleep(MIN_CAPTURE_INTERVAL_MS - elapsed);
+  }
+
+  for (let attempt = 1; attempt <= MAX_CAPTURE_ATTEMPTS; attempt += 1) {
+    try {
+      const dataUrl = (await send({ v: 1, type: 'capture-frame' })) as string;
+      lastCaptureAt = Date.now();
+      return dataUrl;
+    } catch (error) {
+      lastCaptureAt = Date.now();
+      if (!isQuotaError(error) || attempt === MAX_CAPTURE_ATTEMPTS) throw error;
+      await sleep(MIN_CAPTURE_INTERVAL_MS * attempt); // backoff: espera mais a cada retry
+    }
+  }
+  throw new Error('requestFrame: número máximo de tentativas excedido');
 }
 
 async function loadBitmap(dataUrl: string): Promise<ImageBitmap> {

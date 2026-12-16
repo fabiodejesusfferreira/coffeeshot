@@ -4,6 +4,9 @@
   "private": true,
   "description": "CoffeeShot — captura prints limitados à página com exportação SVG/PNG 3x",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "wxt",
     "dev:firefox": "wxt -b firefox",

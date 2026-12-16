@@ -161,18 +161,35 @@ function classifyElement(
   originY: number,
   rasterScale: number,
   fontUsage: Map<string, FontCandidate>,
-): SerializedNode | null {
+): SerializedNode[] {
   const rect = el.getBoundingClientRect();
   const x = rect.left - originX;
   const y = rect.top - originY;
 
   if (el instanceof HTMLImageElement || el instanceof HTMLCanvasElement || el instanceof HTMLVideoElement) {
     const dataUrl = rasterizeElement(el, rect, rasterScale);
-    if (!dataUrl) return null;
-    return { kind: 'raster', dataUrl, x, y, width: rect.width, height: rect.height };
+    if (!dataUrl) return [];
+    return [{ kind: 'raster', dataUrl, x, y, width: rect.width, height: rect.height }];
   }
 
   const style = getComputedStyle(el);
+  const nodes: SerializedNode[] = [];
+
+  // Fundo primeiro, texto por cima: um botão/badge com background-color e texto
+  // direto como filho precisa dos dois nós, senão o fundo some silenciosamente.
+  const backgroundColor = style.backgroundColor;
+  const hasBackground = backgroundColor && backgroundColor !== 'rgba(0, 0, 0, 0)' && backgroundColor !== 'transparent';
+  if (hasBackground) {
+    nodes.push({
+      kind: 'shape',
+      x,
+      y,
+      width: rect.width,
+      height: rect.height,
+      fill: backgroundColor,
+      borderRadius: Number.parseFloat(style.borderRadius) || 0,
+    });
+  }
 
   const directText = Array.from(el.childNodes)
     .filter((node) => node.nodeType === Node.TEXT_NODE)
@@ -195,7 +212,7 @@ function classifyElement(
       });
     }
 
-    return {
+    nodes.push({
       kind: 'text',
       content: directText,
       x,
@@ -207,24 +224,10 @@ function classifyElement(
       fontWeight: style.fontWeight,
       fontStyle: style.fontStyle,
       color: style.color,
-    };
+    });
   }
 
-  const backgroundColor = style.backgroundColor;
-  const hasBackground = backgroundColor && backgroundColor !== 'rgba(0, 0, 0, 0)' && backgroundColor !== 'transparent';
-  if (hasBackground) {
-    return {
-      kind: 'shape',
-      x,
-      y,
-      width: rect.width,
-      height: rect.height,
-      fill: backgroundColor,
-      borderRadius: Number.parseFloat(style.borderRadius) || 0,
-    };
-  }
-
-  return null;
+  return nodes;
 }
 
 /**
@@ -250,8 +253,7 @@ function serializeRegion(
     const style = getComputedStyle(el);
     if (!isVisible(style)) continue;
 
-    const node = classifyElement(el, originX, originY, rasterScale, fontUsage);
-    if (node) nodes.push(node);
+    nodes.push(...classifyElement(el, originX, originY, rasterScale, fontUsage));
   }
 
   return {

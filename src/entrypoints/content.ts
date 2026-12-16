@@ -1,6 +1,7 @@
 import { onMessage, send } from '@/messaging/bus';
 import { serializeElement, serializeViewport } from '@/lib/dom-utils';
 import { captureFullpage } from '@/lib/fullpage-stitch';
+import { activateSelectionOverlay } from '@/ui/selection-overlay';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -46,9 +47,12 @@ export default defineContentScript({
     onMessage((message) => {
       switch (message.type) {
         case 'enter-selection-mode':
-          // export-pipeline ainda não existe (checkpoint 3): só provar que o
-          // gatilho certo chegou ao content script.
+          // Checkpoint 8.5: overlay interativo (hover highlight + clique) em
+          // ui/selection-overlay.ts; ao selecionar, reusa o mesmo
+          // runElementExportPipeline do menu de contexto (checkpoint 7) —
+          // nenhuma lógica de exportação duplicada.
           console.log('[CoffeeShot] entrar em modo de seleção (mode-picker: elemento)');
+          activateSelectionOverlay(runElementExportPipeline);
           return undefined;
         case 'capture-marked-element':
           console.log('[CoffeeShot] capturar elemento marcado (menu de contexto):', markedElement);

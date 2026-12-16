@@ -15,7 +15,8 @@
     "test": "vitest run",
     "postinstall": "wxt prepare",
     "build:chrome": "wxt build -b chrome",
-    "zip:chrome": "wxt zip -b chrome"
+    "zip:chrome": "wxt zip -b chrome",
+    "package": "npm run zip:firefox && npm run zip:chrome && node scripts/make-xpi.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.3",

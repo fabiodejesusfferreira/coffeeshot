@@ -143,6 +143,12 @@ async function stitchFrames(frames: CapturedFrame[], viewportWidth: number, tota
  * 1): só rolagem vertical. Overflow horizontal da página não é stitched — a
  * largura usada é a do viewport, não `scrollWidth`.
  *
+ * Lazy-load: `scrollHeight` é remedido a cada parada (conteúdo que só
+ * carrega ao rolar aumenta a altura real da página depois da primeira
+ * medição). O teto de segurança é 3x a altura inicial — acima disso
+ * paramos de crescer o total e tratamos como scroll infinito genuíno
+ * (não suportado: ver ARCHITECTURE.md).
+ *
  * Escopo assumido: texto não é vetorizado neste modo (o resultado é um único
  * nó raster cobrindo a página inteira) — a seção 5 já antecipa isso ("lista
  * de frames de bitmap para stitch", em vez de "subtree serializada" como nos
@@ -155,7 +161,9 @@ export async function captureFullpage(): Promise<SerializedViewport> {
   const originalScrollY = window.scrollY;
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
-  const totalHeight = Math.max(document.documentElement.scrollHeight, viewportHeight);
+  const initialHeight = Math.max(document.documentElement.scrollHeight, viewportHeight);
+  const maxHeight = initialHeight * 3;
+  let totalHeight = initialHeight;
 
   window.scrollTo(0, 0);
   await waitForPaint();
@@ -174,6 +182,9 @@ export async function captureFullpage(): Promise<SerializedViewport> {
       restoreFixedAndSticky();
     }
     lastScrollY = actualScrollY;
+
+    const measuredHeight = Math.max(document.documentElement.scrollHeight, viewportHeight);
+    totalHeight = Math.min(Math.max(totalHeight, measuredHeight), maxHeight);
 
     if (actualScrollY + viewportHeight >= totalHeight) break;
 

@@ -2,7 +2,7 @@ import { debugLog } from '@/lib/debug-log';
 import { onMessage, send } from '@/messaging/bus';
 import { serializeElement, serializeViewport } from '@/lib/dom-utils';
 import { captureFullpage } from '@/lib/fullpage-stitch';
-import { activateSelectionOverlay } from '@/ui/selection-overlay';
+import { activateSelectionOverlay, showProcessingOverlay } from '@/ui/selection-overlay';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -13,18 +13,22 @@ export default defineContentScript({
     // manda pro background a estrutura intermediária (texto/raster/forma +
     // fontes candidatas) que o export-pipeline usa para montar o SVG mestre.
     // A busca dos bytes de fonte (fetch) acontece no background, não aqui.
-    function runExportPipelinePreview(): void {
+    // `send` para o background (sem tabId) resolve só quando o listener do
+    // background termina de processar (await buildMasterSvg + persistir) —
+    // por isso agora é `await`ado em vez de fire-and-forget: é o sinal exato
+    // de "processamento terminou" usado para fechar o overlay da seção 7.2.
+    async function runExportPipelinePreview(): Promise<void> {
       const payload = serializeViewport();
-      void send({ v: 1, type: 'capture-result', payload });
+      await send({ v: 1, type: 'capture-result', payload });
     }
 
     // Checkpoint 7: mesma mensagem/pipeline do viewport, só muda a origem do
     // nó raiz (serializeElement em vez de serializeViewport) — nenhuma lógica
     // de exportação duplicada aqui, o export-pipeline é o mesmo dos dois modos.
-    function runElementExportPipeline(root: Element): void {
+    async function runElementExportPipeline(root: Element): Promise<void> {
       if (!(root instanceof HTMLElement)) return;
       const payload = serializeElement(root);
-      void send({ v: 1, type: 'capture-result', payload });
+      await send({ v: 1, type: 'capture-result', payload });
     }
 
     // Checkpoint 8: scroll + stitch roda em lib/fullpage-stitch.ts (precisa de
@@ -32,7 +36,7 @@ export default defineContentScript({
     // capture-result/export-pipeline dos outros dois modos.
     async function runFullpageExportPipeline(): Promise<void> {
       const payload = await captureFullpage();
-      void send({ v: 1, type: 'capture-result', payload });
+      await send({ v: 1, type: 'capture-result', payload });
     }
 
     // Guarda o elemento sob o cursor *antes* do navegador abrir o menu nativo,
@@ -57,7 +61,7 @@ export default defineContentScript({
           return undefined;
         case 'capture-marked-element':
           debugLog('[CoffeeShot] capturar elemento marcado (menu de contexto):', markedElement);
-          if (markedElement) runElementExportPipeline(markedElement);
+          if (markedElement) void runElementExportPipeline(markedElement);
           return undefined;
         case 'capture-viewport': {
           // devolve a metadata que o background precisa p/ tabs.captureVisibleTab
@@ -68,13 +72,22 @@ export default defineContentScript({
             height: window.innerHeight,
             devicePixelRatio: window.devicePixelRatio,
           };
-          runExportPipelinePreview();
+          // Seção 7.2, item 3: overlay escurecido + indicador fixo confirmando
+          // que a extensão está processando, removido assim que o SVG mestre
+          // estiver pronto (sucesso ou erro — nunca fica preso na tela).
+          const hideOverlay = showProcessingOverlay('viewport');
+          void runExportPipelinePreview().finally(hideOverlay);
           return Promise.resolve(metadata);
         }
-        case 'capture-fullpage':
+        case 'capture-fullpage': {
           debugLog('[CoffeeShot] capturar página inteira (scroll + stitch)');
-          void runFullpageExportPipeline();
+          // Seção 7.2, item 3.1: tingimento verde + mensagem de loading que
+          // acompanham todo o scroll+stitch (captureFullpage) e só somem
+          // depois do SVG mestre pronto, não no primeiro frame.
+          const hideOverlay = showProcessingOverlay('fullpage');
+          void runFullpageExportPipeline().finally(hideOverlay);
           return undefined;
+        }
       }
     });
 
